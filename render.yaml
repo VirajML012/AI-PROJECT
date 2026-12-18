@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: student-voice-pilot
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SURVEY_RPC_TOKEN
+        sync: false
+      - key: SURVEY_KEY_V1
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: RESEARCHER_EMAIL
+        sync: false
+      - key: RESEARCHER_UID
+        sync: false
+      - key: SURVEY_CODE
+        sync: false

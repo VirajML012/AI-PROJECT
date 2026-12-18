@@ -1,0 +1,56 @@
+{
+  "questions": [
+    "How are you feeling emotionally today?",
+    "What has made you feel happy or positive recently?",
+    "What has been causing you stress lately?",
+    "How do you feel about your studies and academic workload?",
+    "How do you feel about your relationships with friends or classmates?",
+    "How supported do you feel by people around you?",
+    "How have you been sleeping recently?",
+    "How do you usually cope when you feel upset or overwhelmed?",
+    "What worries, if any, do you have about your future?",
+    "What makes you feel confident or proud of yourself?",
+    "What kind of support would help you feel better?",
+    "Is there anything else about your feelings that you would like to share?"
+  ],
+  "languages": {
+    "en": [
+      "English",
+      "English"
+    ],
+    "gu": [
+      "Gujarati",
+      "ગુજરાતી"
+    ],
+    "hi": [
+      "Hindi",
+      "हिन्दी"
+    ],
+    "mr": [
+      "Marathi",
+      "मराठी"
+    ],
+    "te": [
+      "Telugu",
+      "తెలుగు"
+    ],
+    "ta": [
+      "Tamil",
+      "தமிழ்"
+    ],
+    "kn": [
+      "Kannada",
+      "ಕನ್ನಡ"
+    ],
+    "ml": [
+      "Malayalam",
+      "മലയാളം"
+    ]
+  },
+  "fields": [
+    "Age group",
+    "Course",
+    "Semester"
+  ],
+  "consentVersion": "pilot-1"
+}

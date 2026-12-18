@@ -1,1 +1,51 @@
-# AI-PROJECT
+# Student Voice • Python pilot
+
+Adults can test 12 English prompts using fictional answers in English, Gujarati, Hindi, Marathi, Telugu, Tamil, Kannada or Malayalam. Faculty questions, participant information, contact and retention policy still need approval before real collection. The site has no emergency monitoring.
+
+## Windows quick start
+
+1. Extract into a new folder. Leave your previous project, its .env, and data untouched. Install 64-bit Python 3.11 or 3.12 with Add to PATH checked.
+2. Double-click START_WINDOWS.bat. The first run needs internet to install dependencies. Alternatively open the project folder in VS Code, choose Terminal → New Terminal → Command Prompt and run the following commands.
+
+```bat
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe setup_local.py
+.venv\Scripts\python.exe server.py
+```
+
+3. Open http://127.0.0.1:8000 in Chrome or Edge. Select a language, continue, review consent, then start. Copy the private recovery code to resume or delete. Wait for Saved before leaving. Review original text and English before submission. A skipped question clears its text.
+4. Visit http://127.0.0.1:8000/?research and enter ADMIN_TOKEN from the newly generated .env. Download CSV or Excel after submission. Keep .env private and backed up separately. Never send it to anyone. .env.example is only a template.
+5. Ctrl+C stops local testing. Double-click the launcher next time. No second terminal or tunnel is necessary. Local records in data/student-v3.sqlite3 are separate from cloud records and earlier versions. No earlier responses are imported.
+
+## Speech and translation
+
+Browser dictation can send speech to the browser vendor. Device Whisper downloads code from jsDelivr and a multilingual model from Hugging Face, which needs broadband and sufficient device memory. It tries both transcription and English translation. Check the microphone permission, then try another option or type if needed. A browser with built-in Translator support may translate text. Other languages can be entered manually or marked pending. Never rely on unreviewed translations for sensitive decisions.
+
+For optional server CPU Whisper on Windows run `.venv\Scripts\python.exe -m pip install -r requirements-local.txt` then set LOCAL_WHISPER=1 in .env and restart. The first use downloads the model. One inference runs at once with two waiting slots. Keep this disabled on small free hosts. Record up to 90 seconds per clip for Whisper. Audio stays in working memory during processing. The app does not persist recordings.
+
+Optional Groq cloud fallback requires a separate server-side GROQ_API_KEY and participant permission. Add it only to .env locally or to Render environment settings online. Review vendor retention, policies and quotas first. No billing upgrade is automatic in this code. Default limits of 95 requests per UTC day and 9 per minute per operation cannot cover 840 cloud answers. Browser or device processing, typed corrections and manual English are available. Never enable a paid plan if your budget is zero.
+
+## Hosted operation
+
+A deployed site uses its own HTTPS address and continues independently of the laptop. Use /?research on that address for the dashboard. In Supabase Authentication → Users, create the designated researcher using the configured RESEARCHER_EMAIL and a unique password. Ensure the account is email-confirmed. Set RESEARCHER_UID on Render to the matching user UUID to pin the identity. Use the app user password for hosted sign-in. Never enter a database, university, or hosting account password here. There is no student login. SURVEY_CODE optionally restricts starts. The researcher session expires after ten minutes of API inactivity. Exports include all submitted surveys. Protect downloaded files and delete separate copies on withdrawal.
+
+### Fresh deployment only
+
+Skip this section for an existing configured deployment. Never rerun migrations or replace keys on a working project.
+
+1. Use a dedicated free Supabase project. Generate two independent secrets locally with Python. Keep the first two outputs in a password manager. The third output is the RPC token digest.
+```bat
+python -c "import secrets,hashlib; t=secrets.token_hex(32); print(secrets.token_hex(32)); print(t); print(hashlib.sha256(t.encode()).hexdigest())"
+```
+2. In the Supabase SQL editor use supabase.sql, replacing TOKEN_DIGEST with only the third output. Keep student_voice out of the exposed schema list. Direct table access is denied to API users. The RPC requires a separate backend token. Never put the first two outputs in SQL.
+3. Configure Supabase Auth as above. Use Render's free Docker Web Service with the repo root and /health, or render.yaml. Set SURVEY_KEY_V1 to output one, SURVEY_RPC_TOKEN to output two, SUPABASE_URL to the project URL, SUPABASE_PUBLISHABLE_KEY to the publishable API key, RESEARCHER_EMAIL and RESEARCHER_UID as above. Set an optional class SURVEY_CODE. Secrets belong in the environment only. For custom domains set PUBLIC_ORIGIN to the exact HTTPS origin without any path. One web process is expected. Free services can sleep or hit quotas.
+4. Confirm the root opens and test every language on actual devices. Use an adult fictional pilot, check autosave, skip, resume, submission, downloads and withdrawal before sharing. Check provider limits before each class. Do not publish the researcher password or any recovery codes.
+
+## Maintenance
+
+Edit survey.json for the 12 English questions before a new pilot. The three optional fields currently use age group, course and semester. Changing their controls also requires editing frontend/main.tsx. Use a new consent version when updating questions and keep old cohorts separate. Developer rebuild only, from frontend run npm install then npm run build. Compiled files and licenses are included.
+
+Run `python -m unittest discover -s tests -v` in an activated virtual environment. Tests isolate data in a temporary database and mock provider responses. The load exercise uses 70 synthetic sessions with 10 threads, 12 saves per person and an 840-row workbook. It does not measure hosted latency, speech accuracy or simultaneous microphone usage.
+
+Survey content is encrypted using AES-GCM. IDs, timestamps, completion flags, versions and quota counters are operational metadata. The server can decrypt responses. Protect the hosting accounts with MFA. Keep the encryption key backed up privately or data may become unrecoverable. Withdrawal removes the active record. Backups, exported files and any vendor processing require their own retention procedure. Obtain institutional approval, a clear contact channel, informed consent and a retention schedule before collecting real student information.

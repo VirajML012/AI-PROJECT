@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.db
+data/
+.venv/
+node_modules/
+__pycache__/
+*.csv
+*.xlsx
+*.wav
+*.webm
+*.mp3
+*.log
+*.zip
