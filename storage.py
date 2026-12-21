@@ -6,8 +6,8 @@ from dotenv import load_dotenv
 ROOT=Path(__file__).resolve().parent
 load_dotenv(ROOT/'.env',override=False,interpolate=False)
 cfg=json.loads((ROOT/'survey.json').read_text(encoding='utf8'))
-if len(cfg['questions'])!=12 or len(cfg['fields'])!=3:
-    raise RuntimeError('Expected twelve questions and three profile labels.')
+if len(cfg['questions'])!=12 or len(cfg['fields'])!=10:
+    raise RuntimeError('Expected twelve questions and ten profile labels.')
 import httpx
 RPC=os.getenv('SURVEY_RPC_TOKEN','')
 URL=os.getenv('SUPABASE_URL','').rstrip('/')
@@ -98,4 +98,12 @@ def page(after):
       with db() as q:
         rows=q('SELECT * FROM sv_records WHERE done=1 AND id>? ORDER BY id LIMIT 25',(after,)).fetchall()
         drafts=q('SELECT count(*) FROM sv_records WHERE done=0').fetchone()[0]
-    return dict(rows=[dict(**unpack(r),id=r[0],time=r[4]) for r in rows],drafts=drafts)
+    result=[]
+    for row in rows:
+        record=unpack(row)
+        if len(record['profile'])==3:
+            group,course,semester=record['profile']
+            record['profile']=['','',course,semester,'','','','','','']
+            record['legacyAgeGroup']=group
+        result.append(dict(**record,id=row[0],time=row[4]))
+    return dict(rows=result,drafts=drafts)

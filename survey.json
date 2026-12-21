@@ -48,9 +48,16 @@
     ]
   },
   "fields": [
-    "Age group",
-    "Course",
-    "Semester"
+    "Student name",
+    "Enrollment number",
+    "Course / Department",
+    "Semester",
+    "Gender",
+    "Religion",
+    "Age",
+    "Country",
+    "State",
+    "City"
   ],
-  "consentVersion": "pilot-1"
+  "consentVersion": "pilot-2"
 }

@@ -10,7 +10,7 @@ os.environ.update(V3_DB=tmp.name+'/test.sqlite',SURVEY_RPC_TOKEN='',APP_ENV='tes
 import server,storage
 
 def sample(lang='gu'):
-    return dict(language=lang,profile=['','Test',''],adult=True,consent=True,cloud=False,answers=[dict(text='',english='',state='draft',source='typed',translation='pending') for _ in range(12)])
+    return dict(language=lang,profile=['Demo','0012','Test','8','','','21','India','Gujarat','Surat'],adult=True,consent=True,cloud=False,answers=[dict(text='',english='',state='draft',source='typed',translation='pending') for _ in range(12)])
 class Pilot(unittest.TestCase):
     def setUp(self):
         self.client=TestClient(server.app).__enter__()
@@ -67,6 +67,23 @@ class Pilot(unittest.TestCase):
             user['id']='verified'
             self.post('login',dict(password='password'))
             self.post('admin')
+    def test_profile(self):
+        d=sample()
+        d['profile'][6]='17'
+        self.post('save',dict(v=0,data=d),status=400)
+        d['profile'][6]='21'
+        with patch.object(server,'invite','demo-class'):
+            self.post('save',dict(v=0,data=d,invite='demo-class'))
+        record=self.post('load')['data']
+        self.assertEqual(record['profile'],d['profile'])
+        self.assertNotIn('demo-class',str(record))
+        legacy=sample()
+        legacy.update(profile=['18–20','CS','5'],fields=['Age group','Course','Semester'],questions=storage.cfg['questions'],consentVersion='pilot-1')
+        storage.save('aa',0,False,legacy)
+        storage.save('aa',1,True,legacy)
+        old=storage.page('')['rows'][0]
+        self.assertEqual(old['profile'][2:4],['CS','5'])
+        self.assertEqual(old['legacyAgeGroup'],'18–20')
     def test_70_sessions(self):
         def student(i):
             key=secrets.token_hex(32)
@@ -91,7 +108,7 @@ class Pilot(unittest.TestCase):
         book=load_workbook(io.BytesIO(self.post('excel').content),read_only=True)
         values=list(book.active.values)
         self.assertEqual(len(values),841)
-        self.assertEqual(values[1][8],"'=SUM(1)")
+        self.assertEqual(values[1][16],"'=SUM(1)")
         self.post('logout')
         self.post('admin',status=403)
         self.post('remove',key=keys[0])

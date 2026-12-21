@@ -44,7 +44,7 @@ python -c "import secrets,hashlib; t=secrets.token_hex(32); print(secrets.token_
 
 ## Maintenance
 
-Edit survey.json for the 12 English questions before a new pilot. The three optional fields currently use age group, course and semester. Changing their controls also requires editing frontend/main.tsx. Use a new consent version when updating questions and keep old cohorts separate. Developer rebuild only, from frontend run npm install then npm run build. Compiled files and licenses are included.
+Edit survey.json for the 12 English questions before a new pilot. The ten optional fields include student name, enrollment number, course / department, semester, gender, religion, age, country, state and city. These can identify students. The class access code is checked separately and excluded from exports. Older records retain their age group in a separate column. Set SURVEY_CODE in the local .env and restart to require a local code. Changing their controls also requires editing frontend/main.tsx. Use a new consent version when updating questions and keep old cohorts separate. Developer rebuild only, from frontend run npm install then npm run build. Compiled files and licenses are included.
 
 Run `python -m unittest discover -s tests -v` in an activated virtual environment. Tests isolate data in a temporary database and mock provider responses. The load exercise uses 70 synthetic sessions with 10 threads, 12 saves per person and an 840-row workbook. It does not measure hosted latency, speech accuracy or simultaneous microphone usage.
 

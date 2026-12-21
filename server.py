@@ -34,7 +34,7 @@ class Answer(Strict):
     translation:Literal['manual','device','groq','pending','same','whisper']
 class Data(Strict):
     language:str
-    profile:list[str]=Field(min_length=3,max_length=3)
+    profile:list[str]=Field(min_length=3,max_length=10)
     adult:bool
     consent:bool
     cloud:bool
@@ -72,7 +72,7 @@ def workbook():
     from openpyxl import Workbook
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     w=Workbook(write_only=True);s=w.create_sheet('Responses');s.freeze_panes='A2'
-    s.append(['ID','UTC','Language',*cfg['fields'],'Question','Prompt','Original','English','Status','Input','Translation','Cloud consent','Consent version'])
+    s.append(['ID','UTC','Language',*cfg['fields'],'Age group (legacy)','Question','Prompt','Original','English','Status','Input','Translation','Cloud consent','Consent version'])
     after=''
     def safe(value):
         if not isinstance(value,str):return value
@@ -83,7 +83,7 @@ def workbook():
         for row in rows:
             after=row['id']
             for i,a in enumerate(row['answers']):
-                s.append([safe(x) for x in [after,datetime.fromtimestamp(row['time']/1000,timezone.utc).isoformat(),row['language'],*row['profile'],i+1,row['questions'][i],a['text'],a['english'],a['state'],a['source'],a['translation'],row['cloud'],row['consentVersion']]])
+                s.append([safe(x) for x in [after,datetime.fromtimestamp(row['time']/1000,timezone.utc).isoformat(),row['language'],*row['profile'],row.get('legacyAgeGroup',''),i+1,row['questions'][i],a['text'],a['english'],a['state'],a['source'],a['translation'],row['cloud'],row['consentVersion']]])
         if len(rows)<25:break
     buf=io.BytesIO();w.save(buf)
     return Response(buf.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename=student-voice.xlsx'})
@@ -151,6 +151,10 @@ def dispatch(action,client,code,cookie,after,body,mime):
     if not data['adult'] or not data['consent'] or data['language'] not in cfg['languages']:error('Please check consent and language.')
     if any(len(x)>80 for x in data['profile']):error('Profile value too long.')
     if v==0:
+        if len(data['profile'])!=len(cfg['fields']):error('Refresh the page for the new student form.')
+        profile=data['profile']
+        if profile[6] and not re.fullmatch(r'(1[89]|[2-9][0-9]|1[01][0-9]|120)',profile[6]):error('Enter an age from 18 to 120 or leave age blank.')
+        if profile[3] and profile[3] not in [str(i) for i in range(1,13)]:error('Choose a valid semester.')
         if row or obj.done or any(a['state']!='draft' or a['text'] or a['english'] for a in data['answers']):error('Start a fresh survey.')
         if invite and (not allow('invite'+client,130) or not same(obj.invite,invite)):error('Check the survey access code.',403)
         if data['cloud'] and not speech.KEY:error('Cloud processing disabled.')
