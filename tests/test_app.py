@@ -10,7 +10,7 @@ os.environ.update(V3_DB=tmp.name+'/test.sqlite',SURVEY_RPC_TOKEN='',APP_ENV='tes
 import server,storage
 
 def sample(lang='gu'):
-    return dict(language=lang,profile=['Demo','0012','Test','8','','','21','India','Gujarat','Surat'],adult=True,consent=True,cloud=False,answers=[dict(text='',english='',state='draft',source='typed',translation='pending') for _ in range(12)])
+    return dict(language=lang,profile=['Demo','0012','Test','8','Female','Test','21','India','Gujarat','Surat'],adult=True,consent=True,cloud=False,answers=[dict(text='',english='',state='draft',source='typed',translation='pending') for _ in range(12)])
 class Pilot(unittest.TestCase):
     def setUp(self):
         self.client=TestClient(server.app).__enter__()
@@ -67,6 +67,21 @@ class Pilot(unittest.TestCase):
             user['id']='verified'
             self.post('login',dict(password='password'))
             self.post('admin')
+    def test_locations_and_required_fields(self):
+        self.assertIn('India',self.client.get('/locations').json())
+        self.assertIn('Gujarat',self.client.get('/locations?country=India').json())
+        self.assertIn('Surat',self.client.get('/locations?country=India&state=Gujarat').json())
+        for i in range(10):
+            d=sample()
+            d['profile'][i]='  '
+            self.post('save',dict(v=0,data=d),status=400)
+        d=sample()
+        d['profile'][8]='California'
+        self.post('save',dict(v=0,data=d),status=400)
+        d=sample()
+        d['profile'][9]='Example Village'
+        self.post('save',dict(v=0,data=d),status=400)
+        self.post('save',dict(v=0,data=d,customCity=True))
     def test_profile(self):
         d=sample()
         d['profile'][6]='17'

@@ -5,3 +5,4 @@ httpx>=0.28.1,<1
 openpyxl>=3.1.5,<4
 python-dotenv>=1.1,<2
 pydantic>=2.11,<3
+country-state-city==0.1.0

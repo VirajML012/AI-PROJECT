@@ -2,10 +2,10 @@
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" python -m venv .venv
 if not exist ".venv\Scripts\python.exe" goto failed
-if not exist ".venv\ready" (
+if not exist ".venv\ready-locations" (
  ".venv\Scripts\python.exe" -m pip install -r requirements.txt
  if errorlevel 1 goto failed
- echo ready > .venv\ready
+ echo ready > .venv\ready-locations
 )
 ".venv\Scripts\python.exe" setup_local.py
 if errorlevel 1 goto failed

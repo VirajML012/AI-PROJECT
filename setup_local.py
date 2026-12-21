@@ -12,7 +12,13 @@ else:
     template = (root/'.env.example').read_text(encoding='utf8')
     for k in ('SURVEY_KEY_V1','ADMIN_TOKEN'):
         template = template.replace('\n'+k+'=\n','\n'+k+'='+secrets.token_hex(32)+'\n')
+    template=template.replace('SURVEY_CODE=\n','SURVEY_CODE='+secrets.token_hex(6).upper()+'\n')
     with target.open('x',encoding='utf8') as f:
         f.write(template)
     target.chmod(0o600)
     print('Created .env. Keep a secure backup. ADMIN_TOKEN is your researcher password.')
+
+from dotenv import dotenv_values
+if not (dotenv_values(target,interpolate=False).get('SURVEY_CODE') or '').strip():
+    target.write_text('\n'.join(line for line in target.read_text(encoding='utf8').splitlines() if not line.strip().startswith('SURVEY_CODE='))+'\nSURVEY_CODE='+secrets.token_hex(6).upper()+'\n',encoding='utf8')
+print('Your local class code is SURVEY_CODE in .env.')

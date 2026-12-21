@@ -31,6 +31,37 @@ export default function Home(){
  const [password,pwd]=useState(''),[invite,setInvite]=useState(''),[filter,setFilter]=useState(''),[usage,U]=useState<any>({})
  const [page,P]=useState('welcome'),[d,D]=useState(fresh),[i,I]=useState(0),[msg,M]=useState(''),[busy,B]=useState(false),[cloud,C]=useState(false),[code,K]=useState(''),[saved,S]=useState(''),[rows,R]=useState<any[]>([]),[drafts,F]=useState(0),[rec,T]=useState(''),[receipt,H]=useState(''),[choice,J]=useState('browser')
  const key=useRef(''),v=useRef(0),chain=useRef(Promise.resolve()),timer=useRef<any>(null),mic=useRef<any>(null),worker=useRef<any>(null),rev=useRef(0)
+ const [countries,setCountries]=useState<string[]>([]),[regions,setRegions]=useState<string[]>([]),[cities,setCities]=useState<string[]>([])
+ const [customCity,setCustomCity]=useState(false),[retry,reload]=useState(0),[geo,setGeo]=useState('')
+ const country=d.profile[7],region=d.profile[8]
+ useEffect(()=>{
+   if(page!=='profile')return
+   const ctrl=new AbortController()
+   async function load(){
+     setGeo('Loading locations…')
+     try{
+       const options=await fetch('/locations?'+new URLSearchParams({country,state:region}),{signal:ctrl.signal})
+       if(!options.ok)throw Error()
+       const values=await options.json()
+       if(ctrl.signal.aborted)return
+       if(!country)setCountries(values)
+       else if(!region)setRegions(values)
+       else setCities(values)
+       setGeo('')
+     }catch{if(!ctrl.signal.aborted)setGeo('Could not load locations.')}
+   }
+   load()
+   return ()=>ctrl.abort()
+ },[page,country,region,retry])
+ function updateProfile(j:number,value:string){
+   const profile=[...d.profile]
+   if(j===7){profile[8]='';setRegions([])}
+   if(j===7||j===8){profile[9]='';setCities([]);setCustomCity(false)}
+   if(j===9&&value==='__other'){setCustomCity(true);value=''}
+   else if(j===9)setCustomCity(false)
+   profile[j]=value
+   D({...d,profile})
+ }
  const a=d.answers[i],lang=d.language,name=languages[lang][0]
  function go(p:string){P(p);M('');window.scrollTo(0,0)}
  async function run(f:()=>Promise<any>){B(true);M('');try{await f()}catch(e:any){M(e.message||'Please try again.')}finally{B(false)}}
@@ -54,7 +85,7 @@ export default function Home(){
  },[page])
  function save(data=d,done=false){
  clearTimeout(timer.current);const r=++rev.current;S('Saving…')
- const task=chain.current.then(async()=>{const j=await api('save',key.current,{data:Object.fromEntries(Object.keys(fresh()).map(k=>[k,(data as any)[k]])),v:v.current,done,invite:v.current?'':invite});v.current=j.v;H(j.id);if(r===rev.current)S('Saved')})
+ const task=chain.current.then(async()=>{const j=await api('save',key.current,{data:Object.fromEntries(Object.keys(fresh()).map(k=>[k,(data as any)[k]])),v:v.current,done,customCity,invite:v.current?'':invite.trim()});v.current=j.v;H(j.id);if(r===rev.current)S('Saved')})
  chain.current=task.catch(()=>{S('Unsaved · retry')});return task
  }
  function edit(p:any){
@@ -151,7 +182,7 @@ export default function Home(){
  const el=document.createElement('a');el.href=URL.createObjectURL(new Blob(['\ufeff'+str],{type:'text/csv;charset=utf-8'}));el.download='student-voice.csv';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),3000)
  }
  const locked=busy||!!rec,remaining=d.answers.filter(x=>x.state==='draft').length
- const privacy=<details><summary>Privacy and withdrawal</summary><p>Use fictional answers in this pilot. Participation is voluntary. Skip any question or withdraw using your private code. Text and optional profile details are saved on the survey server during the survey and kept until deleted. Only submitted surveys appear on the researcher dashboard. Exported copies require separate removal by the researcher.</p><p>The app encrypts survey text in the database and does not store recordings. Dictation may send speech to your browser provider. Device Whisper downloads a model and processes sound on your device. Server Whisper sends audio to the survey server for temporary processing. If you enable Groq, it may process audio and text externally. This survey is not monitored for emergencies.</p></details>
+ const privacy=<details><summary>Privacy and withdrawal</summary><p>Use fictional answers in this pilot. Participation is voluntary. Skip any question or withdraw using your private code. Text and required profile details are saved on the survey server during the survey and kept until deleted. Only submitted surveys appear on the researcher dashboard. Exported copies require separate removal by the researcher.</p><p>The app encrypts survey text in the database and does not store recordings. Dictation may send speech to your browser provider. Device Whisper downloads a model and processes sound on your device. Server Whisper sends audio to the survey server for temporary processing. If you enable Groq, it may process audio and text externally. This survey is not monitored for emergencies.</p></details>
  return <><header><a className="brand" href="/"><span><AudioLines/></span>Student Voice</a><span className="badge">Pilot survey</span></header>
  <main className={page==='welcome'?'home':''}>
  {page==='welcome'?<>
@@ -162,15 +193,25 @@ export default function Home(){
  <div className="actions"><span>Practice only · Use fictional answers</span><button className="primary" onClick={()=>go('profile')}>Continue in {name}</button></div></section>
  <button className="link" onClick={()=>go('recover')}><KeyRound size={17}/> Resume or withdraw a survey</button></>:
  <section className="card">
- {page==='profile'&&<><h2>Before you start</h2><p>Answer in {name}. All profile fields are optional. Use fictional details for this pilot. Your name and enrollment number can identify you. The researcher can see and export submitted details with your answers. You may leave any field blank, including religion.</p>
- <div className="fields">{fields.map((f,j)=><label key={f}>{f}{j!==3&&j!==4?<input autoComplete="off" type={j===6?'number':'text'} min={j===6?18:undefined} max={j===6?120:undefined} maxLength={80} value={d.profile[j]} placeholder={j===6?'18 or older':j===2?'e.g. Computer Science':'Optional'} onChange={e=>D({...d,profile:d.profile.map((x,n)=>n===j?e.target.value:x)})}/>:<select value={d.profile[j]} onChange={e=>D({...d,profile:d.profile.map((x,n)=>n===j?e.target.value:x)})}><option value="">Prefer not to say</option>{(j===4?['Female','Male','Non-binary','Another gender']:Array.from({length:12},(_,k)=>String(k+1))).map(x=><option key={x}>{x}</option>)}</select>}</label>)}</div>
+ {page==='profile'&&<form onSubmit={e=>{e.preventDefault();start()}}><h2>Before you start</h2>
+ <p>Answer in {name}. All student details are required. Use fictional details for this pilot. The researcher can identify you and export your details, including religion, with your answers.</p>
+ <div className="fields">{fields.map((f,j)=>{
+ const choices=j===3?Array.from({length:12},(_,k)=>String(k+1)):j===4?['Female','Male','Non-binary','Another gender']:j===7?countries:j===8?regions:j===9?cities:null
+ const hint=j===8&&!country?'Choose country first':j===9&&!region?'Choose state first':'Select '+f.toLowerCase()
+ return <label key={f}>{f}{choices?<select required disabled={busy||(j===8&&!country)||(j===9&&!region)} value={j===9&&customCity?'__other':d.profile[j]} onChange={e=>updateProfile(j,e.target.value)}>
+ <option value="">{hint}</option>{choices.map(v=><option key={v} value={v}>{v}</option>)}{j===9&&region&&<option value="__other">City not listed</option>}</select>:
+ <input required disabled={busy} autoComplete="off" type={j===6?'number':'text'} min={j===6?18:undefined} max={j===6?120:undefined} maxLength={80} value={d.profile[j]} onChange={e=>updateProfile(j,e.target.value)} />}
+ </label>})}
+ {customCity&&<label>Enter city or town<input required maxLength={80} value={d.profile[9]} onChange={e=>D({...d,profile:[...d.profile.slice(0,9),e.target.value]})}/></label>}
+ </div>
+ {geo&&<p role="status">{geo} {geo.startsWith('Could')&&<button type="button" onClick={()=>reload(retry+1)}>Retry</button>}</p>}
  <p>We save your text as you go. Copy your private code to resume later. This tab forgets it after submission or 30 minutes of inactivity. Use a private window on shared devices and close it when finished. Use only fictional information during testing.</p>
- {settings.invite&&<label>Class access code (required)<input value={invite} onChange={e=>setInvite(e.target.value)} type="password" maxLength={128}/></label>}
+ {settings.invite&&<label>Class access code (required)<input required autoComplete="off" value={invite} onChange={e=>setInvite(e.target.value)} type="password" maxLength={128}/></label>}
  {privacy}
  <label className="check"><input type="checkbox" checked={d.adult} onChange={e=>D({...d,adult:e.target.checked})}/>I am at least 18 years old.</label>
  <label className="check"><input type="checkbox" checked={d.consent} onChange={e=>D({...d,consent:e.target.checked})}/>I voluntarily agree to save my text and profile for this pilot. I understand that browser dictation may process speech externally.</label>
  {cloud&&<label className="check"><input type="checkbox" checked={d.cloud} onChange={e=>D({...d,cloud:e.target.checked})}/>Allow Groq cloud transcription and translation (optional)</label>}
- <div className="actions"><button onClick={()=>go('welcome')}>Back</button><button className="primary" disabled={busy||!d.adult||!d.consent} onClick={start}>Start survey</button></div></>}
+ <div className="actions"><button type="button" disabled={busy} onClick={()=>go('welcome')}>Back</button><button type="submit" className="primary" disabled={busy||!!geo||!d.adult||!d.consent||d.profile.some(v=>!v.trim())||(settings.invite&&!invite.trim())}>Start survey</button></div></form>}
  {page==='recover'&&<><h2>Resume or withdraw</h2><p>Use the code from this tab or paste your private recovery code.</p><input type="password" autoComplete="off" maxLength={64} aria-label="Recovery code" value={code} onChange={e=>K(e.target.value)}/><button disabled={busy||!code} className="primary" onClick={restore}>Open my survey</button></>}
  {page==='survey'&&<>
  <div className="split"><strong>Question {i+1} of 12</strong><span>{saved}</span></div><progress max={12} value={12-remaining}/><h2>{questions[i]}</h2>

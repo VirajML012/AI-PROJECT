@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, FileResponse, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel,ConfigDict,Field,ValidationError
 from storage import close_db,cfg,ADMIN,ROOT,PROD,mac,usage,remove,allow,init,get,unpack,save,page
-import speech, researcher
+import speech, researcher, locations
 
 @asynccontextmanager
 async def lifespan(app):
@@ -43,6 +43,7 @@ class Submission(Strict):
     v:int=Field(ge=0,le=100000)
     data:Data
     done:bool=False
+    customCity:bool=False
     invite:str=Field(default='',max_length=128)
 
 @app.middleware('http')
@@ -62,6 +63,10 @@ def health():return {'ok':True}
 
 @app.get('/')
 def home():return FileResponse(ROOT/'static'/'index.html')
+
+@app.get('/locations')
+def locations_list(country:str='',state:str=''):
+    return locations.choices(country,state)
 
 @app.get('/{asset}')
 def asset(asset:str):
@@ -153,10 +158,16 @@ def dispatch(action,client,code,cookie,after,body,mime):
     if v==0:
         if len(data['profile'])!=len(cfg['fields']):error('Refresh the page for the new student form.')
         profile=data['profile']
-        if profile[6] and not re.fullmatch(r'(1[89]|[2-9][0-9]|1[01][0-9]|120)',profile[6]):error('Enter an age from 18 to 120 or leave age blank.')
+        for field,value in zip(cfg['fields'],profile):
+            if not value.strip():error('Please complete '+field+'.')
+        if profile[4] not in ('Female','Male','Non-binary','Another gender'):error('Select a gender.')
+        country,region,city=profile[7:]
+        if region not in locations.WORLD.get(country,{}):error('Select a state for your country.')
+        if not obj.customCity and city not in locations.WORLD[country][region]:error('Select a city for your state.')
+        if not re.fullmatch(r'(1[89]|[2-9][0-9]|1[01][0-9]|120)',profile[6]):error('Enter an age from 18 to 120.')
         if profile[3] and profile[3] not in [str(i) for i in range(1,13)]:error('Choose a valid semester.')
         if row or obj.done or any(a['state']!='draft' or a['text'] or a['english'] for a in data['answers']):error('Start a fresh survey.')
-        if invite and (not allow('invite'+client,130) or not same(obj.invite,invite)):error('Check the survey access code.',403)
+        if invite and (not allow('invite'+client,130) or not same(obj.invite.strip(),invite.strip())):error('Check the survey access code.',403)
         if data['cloud'] and not speech.KEY:error('Cloud processing disabled.')
         if not allow('start'+client,110) or not allow('starts',500,86400):error('Pilot start limit reached.',429)
         data.update(questions=cfg['questions'],fields=cfg['fields'],consentVersion=cfg['consentVersion'])
