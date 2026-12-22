@@ -9,6 +9,9 @@ if not exist ".venv\ready-locations" (
 )
 ".venv\Scripts\python.exe" setup_local.py
 if errorlevel 1 goto failed
+set "ADMIN_TOKEN="
+set "SURVEY_KEY_V1="
+set "SURVEY_CODE="
 echo Open http://127.0.0.1:8000 in Chrome once startup finishes.
 ".venv\Scripts\python.exe" server.py
 pause

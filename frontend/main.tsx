@@ -31,6 +31,10 @@ export default function Home(){
  const [password,pwd]=useState(''),[invite,setInvite]=useState(''),[filter,setFilter]=useState(''),[usage,U]=useState<any>({})
  const [page,P]=useState('welcome'),[d,D]=useState(fresh),[i,I]=useState(0),[msg,M]=useState(''),[busy,B]=useState(false),[cloud,C]=useState(false),[code,K]=useState(''),[saved,S]=useState(''),[rows,R]=useState<any[]>([]),[drafts,F]=useState(0),[rec,T]=useState(''),[receipt,H]=useState(''),[choice,J]=useState('browser')
  const key=useRef(''),v=useRef(0),chain=useRef(Promise.resolve()),timer=useRef<any>(null),mic=useRef<any>(null),worker=useRef<any>(null),rev=useRef(0)
+ const [customReligion,setCustomReligion]=useState(false)
+ const [scope,setScope]=useState('')
+ const selected=scope?rows.filter(row=>row.language===scope):rows
+ const scopeName=scope?languages[scope][0]:'All languages'
  const [countries,setCountries]=useState<string[]>([]),[regions,setRegions]=useState<string[]>([]),[cities,setCities]=useState<string[]>([])
  const [customCity,setCustomCity]=useState(false),[retry,reload]=useState(0),[geo,setGeo]=useState('')
  const country=d.profile[7],region=d.profile[8]
@@ -55,6 +59,7 @@ export default function Home(){
  },[page,country,region,retry])
  function updateProfile(j:number,value:string){
    const profile=[...d.profile]
+   if(j===5){setCustomReligion(value==='__other');if(value==='__other')value=''}
    if(j===7){profile[8]='';setRegions([])}
    if(j===7||j===8){profile[9]='';setCities([]);setCustomCity(false)}
    if(j===9&&value==='__other'){setCustomCity(true);value=''}
@@ -168,19 +173,17 @@ export default function Home(){
  })
  }
  async function logout(){R([]);go('login');try{await api('logout')}finally{location.replace('/')}}
- async function excel(){
- if(!confirm('Save the private workbook on an access-controlled device?'))return
- const r=await fetch('/api?a=excel',{method:'POST',headers:{'X-Student':'1','Content-Type':'application/json'},body:'{}'})
- if(!r.ok)throw Error('Export unavailable. Sign in again.')
- const el=document.createElement('a');el.href=URL.createObjectURL(await r.blob());el.download='student-voice.xlsx';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),3000)
+ async function download(type:'excel'|'csv'){
+ if(!confirm('Download private responses for '+scopeName+'? Save only on a trusted device.'))return
+ const response=await fetch('/api?a='+type,{method:'POST',headers:{'X-Student':'1','Content-Type':'application/json'},body:JSON.stringify({language:scope})})
+ if(!response.ok)throw Error('Download failed. Sign in again and retry.')
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(await response.blob())
+ link.download='student-voice-'+(scope?scopeName:'All')+(type==='csv'?'.csv':'.xlsx')
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),3000)
  }
  function admin(){go('admin');run(async()=>{let all:any[]=[],j;do{j=await api('admin&after='+(all.at(-1)?.id||''));all.push(...j.rows)}while(j.rows.length===25);R(all);F(j.drafts);U(j.usage)})}
- function download(){
- if(!confirm('This CSV contains private responses. Save it only on an access-controlled device. Download now?'))return
- const csv=[['ID','UTC','Language',...fields,'Age group (legacy)','Question','Prompt','Original','English','Status','Input','Translation','Cloud consent','Consent version'],...rows.flatMap(r=>r.answers.map((x:any,j:number)=>[r.id,new Date(r.time).toISOString(),r.language,...r.profile,r.legacyAgeGroup||'',j+1,r.questions[j],x.text,x.english,x.state,x.source,x.translation,r.cloud,r.consentVersion]))]
- const str=csv.map(row=>row.map((c:any)=>'"'+String(c).replace(/^([\s\u0000-\u001f\u200b-\u200f\ufeff]*[=+@＝＋＠－-]|[\t\r\n])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')
- const el=document.createElement('a');el.href=URL.createObjectURL(new Blob(['\ufeff'+str],{type:'text/csv;charset=utf-8'}));el.download='student-voice.csv';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),3000)
- }
  const locked=busy||!!rec,remaining=d.answers.filter(x=>x.state==='draft').length
  const privacy=<details><summary>Privacy and withdrawal</summary><p>Use fictional answers in this pilot. Participation is voluntary. Skip any question or withdraw using your private code. Text and required profile details are saved on the survey server during the survey and kept until deleted. Only submitted surveys appear on the researcher dashboard. Exported copies require separate removal by the researcher.</p><p>The app encrypts survey text in the database and does not store recordings. Dictation may send speech to your browser provider. Device Whisper downloads a model and processes sound on your device. Server Whisper sends audio to the survey server for temporary processing. If you enable Groq, it may process audio and text externally. This survey is not monitored for emergencies.</p></details>
  return <><header><a className="brand" href="/"><span><AudioLines/></span>Student Voice</a><span className="badge">Pilot survey</span></header>
@@ -196,12 +199,13 @@ export default function Home(){
  {page==='profile'&&<form onSubmit={e=>{e.preventDefault();start()}}><h2>Before you start</h2>
  <p>Answer in {name}. All student details are required. Use fictional details for this pilot. The researcher can identify you and export your details, including religion, with your answers.</p>
  <div className="fields">{fields.map((f,j)=>{
- const choices=j===3?Array.from({length:12},(_,k)=>String(k+1)):j===4?['Female','Male','Non-binary','Another gender']:j===7?countries:j===8?regions:j===9?cities:null
+ const choices=j===3?Array.from({length:12},(_,k)=>String(k+1)):j===4?['Female','Male','Non-binary','Another gender']:j===5?settings.survey.religions:j===7?countries:j===8?regions:j===9?cities:null
  const hint=j===8&&!country?'Choose country first':j===9&&!region?'Choose state first':'Select '+f.toLowerCase()
- return <label key={f}>{f}{choices?<select required disabled={busy||(j===8&&!country)||(j===9&&!region)} value={j===9&&customCity?'__other':d.profile[j]} onChange={e=>updateProfile(j,e.target.value)}>
- <option value="">{hint}</option>{choices.map(v=><option key={v} value={v}>{v}</option>)}{j===9&&region&&<option value="__other">City not listed</option>}</select>:
+ return <label key={f}>{f}{choices?<select required disabled={busy||(j===8&&!country)||(j===9&&!region)} value={(j===5&&customReligion)||(j===9&&customCity)?'__other':d.profile[j]} onChange={e=>updateProfile(j,e.target.value)}>
+ <option value="">{hint}</option>{choices.map(v=><option key={v} value={v}>{v}</option>)}{j===5&&<option value="__other">Other — enter religion</option>}{j===9&&region&&<option value="__other">City not listed</option>}</select>:
  <input required disabled={busy} autoComplete="off" type={j===6?'number':'text'} min={j===6?18:undefined} max={j===6?120:undefined} maxLength={80} value={d.profile[j]} onChange={e=>updateProfile(j,e.target.value)} />}
  </label>})}
+ {customReligion&&<label>Enter your religion or belief<input autoComplete="off" required maxLength={80} value={d.profile[5]} onChange={e=>D({...d,profile:d.profile.map((v,n)=>n===5?e.target.value:v)})}/></label>}
  {customCity&&<label>Enter city or town<input required maxLength={80} value={d.profile[9]} onChange={e=>D({...d,profile:[...d.profile.slice(0,9),e.target.value]})}/></label>}
  </div>
  {geo&&<p role="status">{geo} {geo.startsWith('Could')&&<button type="button" onClick={()=>reload(retry+1)}>Retry</button>}</p>}
@@ -228,10 +232,14 @@ export default function Home(){
  {['survey','review','done'].includes(page)&&<><details key={page}><summary>Private recovery code</summary><code>{key.current}</code><p>Anyone with this code can access your responses. Keep it private.</p></details><button className="link" disabled={locked} onClick={()=>run(async()=>{if(page!=='done')await save();remember('');location.replace('/')})}>{page==='done'?'Finish and clear this tab':'Save and exit · Keep your code first'}</button><button className="link" disabled={locked} onClick={remove}>Withdraw and delete</button></>}
  {page==='login'&&<form onSubmit={e=>{e.preventDefault();run(async()=>{await api('login','',{password});pwd('');admin()})}}><h2>Researcher sign-in</h2><label>Researcher password<input type="password" required autoComplete="current-password" value={password} onChange={e=>pwd(e.target.value)}/></label><button disabled={busy} className="primary">Sign in</button></form>}
  {page==='admin'&&<><h2>Researcher dashboard</h2><div className="split"><button onClick={logout}>Sign out</button><button disabled={busy} onClick={admin}>Refresh</button></div><small>Automatic sign-out after 10 minutes of inactivity</small>{!busy&&!msg&&<><p>{rows.length} submissions · {drafts} drafts · {rows.flatMap(r=>r.answers).filter(x=>x.text&&!x.english).length} translations pending</p><p>Cloud requests today (UTC) · Speech {usage.speech?.[0]||0} · Translation {usage.translate?.[0]||0}</p>
- <div className="actions"><button className="primary" disabled={!rows.length} onClick={()=>run(excel)}>Download Excel</button><button className="primary" disabled={!rows.length} onClick={download}><Download size={18}/>Download CSV</button></div><small>Exports include all submissions. Filters apply to the screen only.</small>
- <div className="breakdown">{Object.entries(languages).map(([k,[n]])=><button key={k} onClick={()=>setFilter(n)}>{n} · {rows.filter(r=>r.language===k).length}</button>)}</div>
+ <h3>Download responses</h3>
+ <small>Choose a language to filter both the list and the download. Counts show submitted surveys.</small>
+ <div className="breakdown">{[['','All languages'],...Object.entries(languages).map(([k,[n]])=>[k,n])].map(([k,n])=><button key={k} aria-pressed={scope===k} onClick={()=>{setScope(k);setFilter('')}}>{n} · {k?rows.filter(r=>r.language===k).length:rows.length}</button>)}</div>
+ <strong>{scopeName} · {selected.length} submissions · {selected.reduce((sum,r)=>sum+r.answers.length,0)} question rows including skips</strong>
+ <div className="actions"><button className="primary" disabled={!selected.length} onClick={()=>run(()=>download('excel'))}>Download Excel</button><button className="primary" disabled={!selected.length} onClick={()=>run(()=>download('csv'))}><Download size={18}/>Download CSV</button></div>
+ <small>Text search only narrows the list below.</small>
  <label>Search by name, enrollment number, course or language<input type="search" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
- {rows.filter(r=>[r.id,languages[r.language][0],...r.profile].join(' ').toLowerCase().includes(filter.toLowerCase())).map(r=><details key={r.id}><summary>{languages[r.language][0]} · {new Date(r.time).toLocaleString()} · {r.id.slice(-6)}</summary><code>{r.id}</code><p>{[...r.profile.map((v:string,i:number)=>v&&fields[i]+': '+v),r.legacyAgeGroup&&'Age group: '+r.legacyAgeGroup].filter(Boolean).join(' · ')}</p>{r.answers.map((x:any,j:number)=><article key={j}><b>{r.questions[j]}</b><p>{x.text||'Skipped'}</p>{r.language!=='en'&&x.text&&<p>English · {x.english||'Pending'}</p>}</article>)}</details>)}</>}</>}
+ {selected.filter(r=>[r.id,languages[r.language][0],...r.profile].join(' ').toLowerCase().includes(filter.toLowerCase())).map(r=><details key={r.id}><summary>{languages[r.language][0]} · {new Date(r.time).toLocaleString()} · {r.id.slice(-6)}</summary><code>{r.id}</code><p>{[...r.profile.map((v:string,i:number)=>v&&fields[i]+': '+v),r.legacyAgeGroup&&'Age group: '+r.legacyAgeGroup].filter(Boolean).join(' · ')}</p>{r.answers.map((x:any,j:number)=><article key={j}><b>{r.questions[j]}</b><p>{x.text||'Skipped'}</p>{r.language!=='en'&&x.text&&<p>English · {x.english||'Pending'}</p>}</article>)}</details>)}</>}</>}
  {busy&&<p role="status">Working…</p>}{msg&&<p role="alert">{msg}</p>}</section>}
  </main><footer><span>Student wellbeing pilot</span><a href="/?research"><LockKeyhole size={15}/>Researcher sign-in</a></footer></>
 }

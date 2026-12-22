@@ -73,25 +73,57 @@ def asset(asset:str):
     if asset not in ('app.js','style.css','local-asr.js'):error('Missing file',404)
     return FileResponse(ROOT/'static'/asset,media_type='text/css' if asset.endswith('.css') else 'text/javascript')
 
-def workbook():
+def export_data(kind,language):
+    import csv
     from openpyxl import Workbook
+    from openpyxl.utils import get_column_letter
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-    w=Workbook(write_only=True);s=w.create_sheet('Responses');s.freeze_panes='A2'
-    s.append(['ID','UTC','Language',*cfg['fields'],'Age group (legacy)','Question','Prompt','Original','English','Status','Input','Translation','Cloud consent','Consent version'])
-    after=''
+    if not isinstance(language,str) or (language and language not in cfg['languages']):
+        error('Invalid language selection.')
+    label=cfg['languages'][language][0] if language else 'All'
+    header=['ID','UTC','Language',*cfg['fields'],'Age group','Question','Prompt','Original','English','Status','Input','Translation','Cloud consent','Consent version']
+    if kind=='excel':
+        w=Workbook(write_only=True)
+        sheet=w.create_sheet('Responses')
+        sheet.freeze_panes='D2'
+        for i,width in enumerate([29,34,14,25,24,28,13,20,30,10,24,24,22,16,13,48,52,52,16,14,18,18,18],1):
+            sheet.column_dimensions[get_column_letter(i)].width=width
+        emit=sheet.append
+    else:
+        output=io.StringIO(newline='')
+        emit=csv.writer(output,quoting=csv.QUOTE_ALL).writerow
+    emit(header)
     def safe(value):
         if not isinstance(value,str):return value
         value=ILLEGAL_CHARACTERS_RE.sub('',value)
-        return "'"+value if re.match(r'^[\s\u200b-\u200f\ufeff]*[=+@＝＋＠－-]',value) else value
+        return "'"+value if re.match(r'^[\s\u200b-\u200f\ufeff]*[=+@＝＋＠－-]|^[\t\r\n]',value) else value
+    after=''
     while True:
         rows=page(after)['rows']
         for row in rows:
             after=row['id']
+            if language and row['language']!=language:continue
+            profile=list(row['profile'])
+            group=row.get('legacyAgeGroup','')
+            if profile[6].strip().isdigit():
+                age=int(profile[6])
+                profile[6]=age
+                group='18–20' if age<=20 else '21–24' if age<=24 else '25+'
+            common=[after,datetime.fromtimestamp(row['time']/1000,timezone.utc).isoformat(),row['language'],*profile,group]
             for i,a in enumerate(row['answers']):
-                s.append([safe(x) for x in [after,datetime.fromtimestamp(row['time']/1000,timezone.utc).isoformat(),row['language'],*row['profile'],row.get('legacyAgeGroup',''),i+1,row['questions'][i],a['text'],a['english'],a['state'],a['source'],a['translation'],row['cloud'],row['consentVersion']]])
+                emit([safe(x) for x in [*common,i+1,row['questions'][i],a['text'],a['english'],a['state'],a['source'],a['translation'],row['cloud'],row['consentVersion']]])
         if len(rows)<25:break
-    buf=io.BytesIO();w.save(buf)
-    return Response(buf.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename=student-voice.xlsx'})
+    if kind=='excel':
+        buf=io.BytesIO()
+        w.save(buf)
+        content=buf.getvalue()
+        mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        ext='xlsx'
+    else:
+        content=output.getvalue().encode('utf-8-sig')
+        mime='text/csv'
+        ext='csv'
+    return Response(content,media_type=mime,headers={'Content-Disposition':f'attachment; filename=student-voice-{label}.{ext}'})
 
 def dispatch(action,client,code,cookie,after,body,mime):
     if not allow('req'+client,3000):error('Please wait a minute.',429)
@@ -112,12 +144,12 @@ def dispatch(action,client,code,cookie,after,body,mime):
         with mutex:sessions.pop(mac(cookie),None)
         r=JSONResponse({'ok':True});r.delete_cookie('sv_admin',path='/api')
         return r
-    if action in ('admin','excel'):
+    if action in ('admin','excel','csv'):
         with mutex:
             if sessions.get(mac(cookie),0)<=now:error('Sign in with your researcher password.',403)
             sessions[mac(cookie)]=now+600
         if not re.fullmatch('[0-9a-f]{0,24}',after):error('Invalid page.')
-        if action=='excel':return workbook()
+        if action in ('excel','csv'):return export_data(action,json.loads(body).get('language',''))
         result=page(after)
         result['usage']={k:usage(k+'day:'+str(int(time.time())//86400)) for k in ('speech','translate')}
         return result

@@ -2,3 +2,5 @@
 @media(max-width:780px){.hero div{max-width:64%}.hero{padding-top:25px}.hero p{font-size:1rem}.scene{width:47%;right:-8%}h1{font-size:2.5rem}.langs{grid-template-columns:repeat(2,1fr)}.stats{gap:10px;flex-wrap:wrap}.fields{grid-template-columns:1fr}}
 @media(max-width:580px){header{height:70px}.hero div{max-width:100%}.hero{padding-bottom:110px}.scene{width:67%;right:0;max-height:115px}.hero p{margin-top:8px}.stats{margin-bottom:17px;padding:12px 0}.stats span{gap:6px}.langs{gap:8px}.langs button{padding:11px}.langs b{font-size:1rem}.actions .primary{width:100%}h1{font-size:2.15rem}h2{font-size:1.65rem}.card{padding-bottom:22px}.brand{font-size:19px}.record button{padding:12px}.badge{font-size:13px}.actions{margin-top:16px}.langs span{right:7px;top:11px}.langs small{font-size:13px}}
 .breakdown{display:flex;flex-wrap:wrap;gap:6px;margin:20px 0}.breakdown button{font-size:14px;padding:6px 12px}button:focus-visible{outline-offset:2px}
+
+.breakdown button[aria-pressed=true]{background:#12584c;color:white;border-color:#12584c}.breakdown button{min-height:40px}.fields select{max-width:100%}

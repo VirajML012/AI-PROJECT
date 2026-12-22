@@ -54,3 +54,7 @@ Survey content is encrypted using AES-GCM. IDs, timestamps, completion flags, ve
 ## Location update
 
 The Windows launcher installs country-state-city 0.1.0 and generates a local class code in .env if missing. Keep existing .env and data together when upgrading. The hosted code is managed separately on Render. Country, state and city selections use the bundled dependency's directory. Missing cities require a typed name. Locations are self-reported. For regions without subdivisions choose the provided fallback. Existing drafts retain their original profile. All ten details are required for new participants, including identifying and sensitive data. Use fictional details until the collection plan and consent have been reviewed.
+
+## Language downloads
+
+Sign in, choose All languages or a single language, then Download CSV or Download Excel. Counts refer to submitted surveys, not unique individuals. Files have one row per question including skips. Search affects only the displayed list. Column J holds age in years and N holds 18–20, 21–24 or 25+. Older responses with only a range keep that range and have no invented age. Religion includes a custom entry and Prefer not to say. Keep all identifiable exports private.

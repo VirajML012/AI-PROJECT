@@ -22,7 +22,7 @@ class Pilot(unittest.TestCase):
     def post(self,a,data=None,key=None,status=200):
         r=self.client.post('/api?a='+a,json=data or {},headers={'Origin':'http://testserver','X-Student':'1','X-Recovery':key or self.key})
         self.assertEqual(r.status_code,status,r.content[:100])
-        return r if a=='excel' else r.json()
+        return r if a in ('excel','csv') else r.json()
     def test_privacy(self):
         self.assertEqual(self.client.post('/api?a=config',json={}).status_code,403)
         self.assertEqual(self.client.get('/.env').status_code,404)
@@ -99,6 +99,34 @@ class Pilot(unittest.TestCase):
         old=storage.page('')['rows'][0]
         self.assertEqual(old['profile'][2:4],['CS','5'])
         self.assertEqual(old['legacyAgeGroup'],'18–20')
+        self.post('login',dict(password=storage.ADMIN))
+        import csv
+        old_rows=list(csv.reader(io.StringIO(self.post('csv').content.decode('utf-8-sig'))))
+        self.assertEqual((old_rows[1][9],old_rows[1][13]),('','18–20'))
+    def test_exports(self):
+        import csv
+        self.post('csv',status=403)
+        self.post('login',dict(password=storage.ADMIN))
+        self.post('csv',{'language':'invalid'},status=400)
+        langs=list(storage.cfg['languages'])
+        for i,k in enumerate(langs):
+            d=sample(k)
+            d['profile'][6]=str([18,22,20,21,24,25,40,120][i])
+            d['profile'][5]='Custom belief'
+            d.update(questions=storage.cfg['questions'],fields=storage.cfg['fields'],consentVersion='pilot-3')
+            for a in d['answers']:a.update(text='ગુજરાતી',state='confirmed')
+            storage.save(str(i),0,False,d)
+            storage.save(str(i),1,True,d)
+        for k in ['']+langs:
+            c=list(csv.reader(io.StringIO(self.post('csv',dict(language=k)).content.decode('utf-8-sig'))))
+            x=list(load_workbook(io.BytesIO(self.post('excel',dict(language=k)).content),read_only=True).active.values)
+            self.assertEqual(len(c),13 if k else 97)
+            self.assertEqual(len(c),len(x))
+            self.assertEqual(c[0],list(x[0]))
+            self.assertEqual(set(r[2] for r in c[1:]),{k} if k else set(langs))
+            for a,b in zip(c[1:],x[1:]):
+                self.assertEqual((a[2],a[8],a[9],a[13],a[16]),(b[2],'Custom belief',str(b[9]),b[13],'ગુજરાતી'))
+                self.assertEqual(b[13],['18–20','21–24','18–20','21–24','21–24','25+','25+','25+'][langs.index(b[2])])
     def test_70_sessions(self):
         def student(i):
             key=secrets.token_hex(32)
