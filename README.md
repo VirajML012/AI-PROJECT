@@ -58,3 +58,9 @@ The Windows launcher installs country-state-city 0.1.0 and generates a local cla
 ## Language downloads
 
 Sign in, choose All languages or a single language, then Download CSV or Download Excel. Counts refer to submitted surveys, not unique individuals. Files have one row per question including skips. Search affects only the displayed list. Column J holds age in years and N holds 18–20, 21–24 or 25+. Older responses with only a range keep that range and have no invented age. Religion includes a custom entry and Prefer not to say. Keep all identifiable exports private.
+
+## Manage survey records
+
+In the researcher dashboard choose Submissions or Drafts. Search and open one record. Check the ID, time and progress before confirming deletion. Deletion removes the entire record including profile and answers from the active database. The recovery code stops working. Earlier downloads must be handled separately. Changed records require a refresh. Drafts are never exported. Drafts started under the earlier privacy notice show only an ID, time, language and progress.
+
+For existing hosted installations, upgrade the student_voice.process function using CREATE OR REPLACE FUNCTION with the definition in supabase.sql before deploying the new app. Do not rerun the initial table setup. Local installations require no database migration.

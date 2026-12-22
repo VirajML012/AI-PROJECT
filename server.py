@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse, FileResponse, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel,ConfigDict,Field,ValidationError
-from storage import close_db,cfg,ADMIN,ROOT,PROD,mac,usage,remove,allow,init,get,unpack,save,page
+from storage import delete_record,close_db,cfg,ADMIN,ROOT,PROD,mac,usage,remove,allow,init,get,unpack,save,page
 import speech, researcher, locations
 
 @asynccontextmanager
@@ -43,6 +43,7 @@ class Submission(Strict):
     v:int=Field(ge=0,le=100000)
     data:Data
     done:bool=False
+    draftNotice:bool=False
     customCity:bool=False
     invite:str=Field(default='',max_length=128)
 
@@ -144,13 +145,21 @@ def dispatch(action,client,code,cookie,after,body,mime):
         with mutex:sessions.pop(mac(cookie),None)
         r=JSONResponse({'ok':True});r.delete_cookie('sv_admin',path='/api')
         return r
-    if action in ('admin','excel','csv'):
+    if action in ('admin','drafts','delete_record','excel','csv'):
         with mutex:
             if sessions.get(mac(cookie),0)<=now:error('Sign in with your researcher password.',403)
             sessions[mac(cookie)]=now+600
         if not re.fullmatch('[0-9a-f]{0,24}',after):error('Invalid page.')
         if action in ('excel','csv'):return export_data(action,json.loads(body).get('language',''))
-        result=page(after)
+        if action=='delete_record':
+            obj=json.loads(body)
+            sid,v,stamp,kind=obj['id'],obj['version'],obj['time'],obj['kind']
+            if not re.fullmatch('[0-9a-f]{24}',sid) or kind not in ('submission','draft') or any(type(x)!=int or not 0<x<2**53 for x in (v,stamp)):
+                error('Invalid record.')
+            if not delete_record(sid,v,int(kind=='submission'),stamp):
+                error('Record changed or already deleted. Refresh and review before trying again.',409)
+            return {'ok':True}
+        result=page(after,int(action!='drafts'))
         result['usage']={k:usage(k+'day:'+str(int(time.time())//86400)) for k in ('speech','translate')}
         return result
     if not re.fullmatch('[0-9a-f]{64}',code):error('Check your private recovery code.')
@@ -202,7 +211,7 @@ def dispatch(action,client,code,cookie,after,body,mime):
         if invite and (not allow('invite'+client,130) or not same(obj.invite.strip(),invite.strip())):error('Check the survey access code.',403)
         if data['cloud'] and not speech.KEY:error('Cloud processing disabled.')
         if not allow('start'+client,110) or not allow('starts',500,86400):error('Pilot start limit reached.',429)
-        data.update(questions=cfg['questions'],fields=cfg['fields'],consentVersion=cfg['consentVersion'])
+        data.update(questions=cfg['questions'],fields=cfg['fields'],consentVersion=cfg['consentVersion'] if obj.draftNotice else 'pilot-3')
     else:
         if not row or row[2] or v!=row[1]:error('Survey changed or closed. Resume the latest saved copy.',409)
         if not allow('save'+sid,1200,86400):error('Daily save limit reached.',429)

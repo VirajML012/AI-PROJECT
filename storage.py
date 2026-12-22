@@ -90,13 +90,18 @@ def save(sid,v,done,data):
         if v==0:
             return q('INSERT INTO sv_records VALUES (?,1,0,?,?) ON CONFLICT(id) DO NOTHING',(sid,blob,stamp)).rowcount==1
         return q('UPDATE sv_records SET v=v+1,done=?,payload=?,stamp=? WHERE id=? AND v=? AND done=0',(int(done),blob,stamp,sid,v)).rowcount==1
-def page(after):
+def delete_record(sid,v,done,stamp):
+    if RPC:return remote('delete_record',id=sid,v=v,done=done,stamp=stamp)
+    with db() as q:
+        return q('DELETE FROM sv_records WHERE id=? AND v=? AND done=? AND stamp=?',(sid,v,done,stamp)).rowcount==1
+
+def page(after,done=1):
     if RPC:
-        obj=remote('page',after=after)
+        obj=remote('page',after=after,done=done)
         rows,drafts=obj['rows'],obj['drafts']
     else:
       with db() as q:
-        rows=q('SELECT * FROM sv_records WHERE done=1 AND id>? ORDER BY id LIMIT 25',(after,)).fetchall()
+        rows=q('SELECT * FROM sv_records WHERE done=? AND id>? ORDER BY id LIMIT 25',(done,after)).fetchall()
         drafts=q('SELECT count(*) FROM sv_records WHERE done=0').fetchone()[0]
     result=[]
     for row in rows:
@@ -105,5 +110,9 @@ def page(after):
             group,course,semester=record['profile']
             record['profile']=['','',course,semester,'','','','','','']
             record['legacyAgeGroup']=group
-        result.append(dict(**record,id=row[0],time=row[4]))
+        if not done:
+            record['progress']=sum(a['state']!='draft' for a in record['answers'])
+            if record.get('consentVersion')!='pilot-4':
+                record=dict(language=record['language'],progress=record['progress'],restricted=True,profile=[],answers=[])
+        result.append(dict(**record,id=row[0],time=row[4],version=row[1]))
     return dict(rows=result,drafts=drafts)

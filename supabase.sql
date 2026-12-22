@@ -37,10 +37,14 @@ begin
     where id=recid and done=0 and v=(args->>'v')::int;
    end if;
    result:=to_jsonb(found);
+ when 'delete_record' then
+   delete from student_voice.records where id=recid and v=(args->>'v')::int
+    and done=(args->>'done')::int and stamp=(args->>'stamp')::bigint;
+   result:=to_jsonb(found);
  when 'page' then
    select jsonb_build_object('rows',coalesce(jsonb_agg(jsonb_build_array(id,v,done,payload,stamp) order by id),'[]'::jsonb),
      'drafts',(select count(*) from student_voice.records where done=0)) into result
-   from (select * from student_voice.records where done=1 and id>args->>'after' order by id limit 25) r;
+   from (select * from student_voice.records where done=coalesce((args->>'done')::int,1) and id>args->>'after' order by id limit 25) r;
  when 'allow' then
    if random()<0.01 then delete from student_voice.limits where expires<current_time_s; end if;
    insert into student_voice.limits as lim values(args->>'bucket',1,(args->>'expires')::bigint)

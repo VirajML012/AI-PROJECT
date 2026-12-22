@@ -4,3 +4,4 @@
 .breakdown{display:flex;flex-wrap:wrap;gap:6px;margin:20px 0}.breakdown button{font-size:14px;padding:6px 12px}button:focus-visible{outline-offset:2px}
 
 .breakdown button[aria-pressed=true]{background:#12584c;color:white;border-color:#12584c}.breakdown button{min-height:40px}.fields select{max-width:100%}
+button.erase{margin-top:12px;border:1px solid #aa302c;color:#942521;background:#fff7f6}button.erase:hover{background:#ffe5e1}

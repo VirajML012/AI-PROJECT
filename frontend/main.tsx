@@ -33,6 +33,7 @@ export default function Home(){
  const key=useRef(''),v=useRef(0),chain=useRef(Promise.resolve()),timer=useRef<any>(null),mic=useRef<any>(null),worker=useRef<any>(null),rev=useRef(0)
  const [customReligion,setCustomReligion]=useState(false)
  const [scope,setScope]=useState('')
+ const [isDraft,showDrafts]=useState(false),[totals,setTotals]=useState(0),[notice,setNotice]=useState('')
  const selected=scope?rows.filter(row=>row.language===scope):rows
  const scopeName=scope?languages[scope][0]:'All languages'
  const [countries,setCountries]=useState<string[]>([]),[regions,setRegions]=useState<string[]>([]),[cities,setCities]=useState<string[]>([])
@@ -90,7 +91,7 @@ export default function Home(){
  },[page])
  function save(data=d,done=false){
  clearTimeout(timer.current);const r=++rev.current;S('Saving…')
- const task=chain.current.then(async()=>{const j=await api('save',key.current,{data:Object.fromEntries(Object.keys(fresh()).map(k=>[k,(data as any)[k]])),v:v.current,done,customCity,invite:v.current?'':invite.trim()});v.current=j.v;H(j.id);if(r===rev.current)S('Saved')})
+ const task=chain.current.then(async()=>{const j=await api('save',key.current,{data:Object.fromEntries(Object.keys(fresh()).map(k=>[k,(data as any)[k]])),v:v.current,done,customCity,draftNotice:true,invite:v.current?'':invite.trim()});v.current=j.v;H(j.id);if(r===rev.current)S('Saved')})
  chain.current=task.catch(()=>{S('Unsaved · retry')});return task
  }
  function edit(p:any){
@@ -183,9 +184,32 @@ export default function Home(){
  link.click()
  setTimeout(()=>URL.revokeObjectURL(link.href),3000)
  }
- function admin(){go('admin');run(async()=>{let all:any[]=[],j;do{j=await api('admin&after='+(all.at(-1)?.id||''));all.push(...j.rows)}while(j.rows.length===25);R(all);F(j.drafts);U(j.usage)})}
+ async function loadRecords(draft:boolean){
+   let all:any[]=[],j
+   do{
+     j=await api((draft?'drafts':'admin')+'&after='+(all.at(-1)?.id||''))
+     all.push(...j.rows)
+   }while(j.rows.length===25)
+   R(all);F(draft?all.length:j.drafts);if(!draft)setTotals(all.length);U(j.usage)
+ }
+ function admin(draft=false){
+   go('admin');setNotice('');R([]);showDrafts(draft)
+   if(draft!==isDraft){setScope('');setFilter('')}
+   return run(()=>loadRecords(draft))
+ }
+ function erase(r:any){
+   const kind=isDraft?'draft':'submission'
+   const label=[r.profile[0],r.profile[1],languages[r.language][0],new Date(r.time).toLocaleString(),r.id].filter(Boolean).join(' · ')
+   if(!window.confirm('Permanently delete this '+kind+'?\n\n'+label+'\n\nThis removes the profile and all saved answers. It cannot be undone. Existing downloads are unaffected.'))return
+   setNotice('')
+   run(async()=>{
+     await api('delete_record','',{id:r.id,version:r.version,time:r.time,kind})
+     setNotice('Deleted '+kind+' ending in '+r.id.slice(-6)+'.')
+     await loadRecords(isDraft)
+   })
+ }
  const locked=busy||!!rec,remaining=d.answers.filter(x=>x.state==='draft').length
- const privacy=<details><summary>Privacy and withdrawal</summary><p>Use fictional answers in this pilot. Participation is voluntary. Skip any question or withdraw using your private code. Text and required profile details are saved on the survey server during the survey and kept until deleted. Only submitted surveys appear on the researcher dashboard. Exported copies require separate removal by the researcher.</p><p>The app encrypts survey text in the database and does not store recordings. Dictation may send speech to your browser provider. Device Whisper downloads a model and processes sound on your device. Server Whisper sends audio to the survey server for temporary processing. If you enable Groq, it may process audio and text externally. This survey is not monitored for emergencies.</p></details>
+ const privacy=<details><summary>Privacy and withdrawal</summary><p>Use fictional answers in this pilot. Participation is voluntary. Skip any question or withdraw using your private code. Text and required profile details are saved on the survey server during the survey and kept until deleted. The researcher can view and delete your saved profile and answers, including unfinished drafts. Only submitted surveys appear in downloads. Exported copies require separate removal by the researcher.</p><p>The app encrypts survey text in the database and does not store recordings. Dictation may send speech to your browser provider. Device Whisper downloads a model and processes sound on your device. Server Whisper sends audio to the survey server for temporary processing. If you enable Groq, it may process audio and text externally. This survey is not monitored for emergencies.</p></details>
  return <><header><a className="brand" href="/"><span><AudioLines/></span>Student Voice</a><span className="badge">Pilot survey</span></header>
  <main className={page==='welcome'?'home':''}>
  {page==='welcome'?<>
@@ -213,7 +237,7 @@ export default function Home(){
  {settings.invite&&<label>Class access code (required)<input required autoComplete="off" value={invite} onChange={e=>setInvite(e.target.value)} type="password" maxLength={128}/></label>}
  {privacy}
  <label className="check"><input type="checkbox" checked={d.adult} onChange={e=>D({...d,adult:e.target.checked})}/>I am at least 18 years old.</label>
- <label className="check"><input type="checkbox" checked={d.consent} onChange={e=>D({...d,consent:e.target.checked})}/>I voluntarily agree to save my text and profile for this pilot. I understand that browser dictation may process speech externally.</label>
+ <label className="check"><input type="checkbox" checked={d.consent} onChange={e=>D({...d,consent:e.target.checked})}/>I agree that the researcher can view my saved profile and answers, even if I leave the survey unfinished. I understand that browser dictation may process speech externally.</label>
  {cloud&&<label className="check"><input type="checkbox" checked={d.cloud} onChange={e=>D({...d,cloud:e.target.checked})}/>Allow Groq cloud transcription and translation (optional)</label>}
  <div className="actions"><button type="button" disabled={busy} onClick={()=>go('welcome')}>Back</button><button type="submit" className="primary" disabled={busy||!!geo||!d.adult||!d.consent||d.profile.some(v=>!v.trim())||(settings.invite&&!invite.trim())}>Start survey</button></div></form>}
  {page==='recover'&&<><h2>Resume or withdraw</h2><p>Use the code from this tab or paste your private recovery code.</p><input type="password" autoComplete="off" maxLength={64} aria-label="Recovery code" value={code} onChange={e=>K(e.target.value)}/><button disabled={busy||!code} className="primary" onClick={restore}>Open my survey</button></>}
@@ -230,16 +254,24 @@ export default function Home(){
  {page==='review'&&<><h2>Review your answers</h2><p>{12-remaining} of 12 reviewed. Check the text before submitting. Edit any missing or inaccurate translation.</p>{d.answers.map((x,j)=><article key={j}><b>{j+1}. {questions[j]}</b><p>{x.state==='skipped'?'Skipped':x.text||'Needs review'}</p>{lang!=='en'&&x.text&&<p>English · {x.english||'Pending review'}</p>}<button disabled={busy} onClick={()=>move(j)}>Edit</button></article>)}<button className="primary" disabled={busy||remaining>0} onClick={()=>run(async()=>{await save(d,true);remember('');go('done')})}>Submit survey</button></>}
  {page==='done'&&<><CircleCheck size={48}/><h2>Thank you for sharing.</h2><p>Your responses are saved. Open Private recovery code and save it if you want to withdraw later.</p><small>Submission {receipt}</small></>}
  {['survey','review','done'].includes(page)&&<><details key={page}><summary>Private recovery code</summary><code>{key.current}</code><p>Anyone with this code can access your responses. Keep it private.</p></details><button className="link" disabled={locked} onClick={()=>run(async()=>{if(page!=='done')await save();remember('');location.replace('/')})}>{page==='done'?'Finish and clear this tab':'Save and exit · Keep your code first'}</button><button className="link" disabled={locked} onClick={remove}>Withdraw and delete</button></>}
- {page==='login'&&<form onSubmit={e=>{e.preventDefault();run(async()=>{await api('login','',{password});pwd('');admin()})}}><h2>Researcher sign-in</h2><label>Researcher password<input type="password" required autoComplete="current-password" value={password} onChange={e=>pwd(e.target.value)}/></label><button disabled={busy} className="primary">Sign in</button></form>}
- {page==='admin'&&<><h2>Researcher dashboard</h2><div className="split"><button onClick={logout}>Sign out</button><button disabled={busy} onClick={admin}>Refresh</button></div><small>Automatic sign-out after 10 minutes of inactivity</small>{!busy&&!msg&&<><p>{rows.length} submissions · {drafts} drafts · {rows.flatMap(r=>r.answers).filter(x=>x.text&&!x.english).length} translations pending</p><p>Cloud requests today (UTC) · Speech {usage.speech?.[0]||0} · Translation {usage.translate?.[0]||0}</p>
- <h3>Download responses</h3>
- <small>Choose a language to filter both the list and the download. Counts show submitted surveys.</small>
+ {page==='login'&&<form onSubmit={e=>{e.preventDefault();run(async()=>{await api('login','',{password});pwd('');await admin()})}}><h2>Researcher sign-in</h2><label>Researcher password<input type="password" required autoComplete="current-password" value={password} onChange={e=>pwd(e.target.value)}/></label><button disabled={busy} className="primary">Sign in</button></form>}
+ {page==='admin'&&<><h2>Researcher dashboard</h2><div className="split"><button onClick={logout}>Sign out</button><button disabled={busy} onClick={()=>admin(isDraft)}>Refresh</button></div><small>Automatic sign-out after 10 minutes of inactivity</small>
+ {notice&&<p role="status">{notice}</p>}
+ <div className="breakdown"><button disabled={busy} aria-pressed={!isDraft} onClick={()=>admin(false)}>Submissions · {totals}</button><button disabled={busy} aria-pressed={isDraft} onClick={()=>admin(true)}>Drafts · {drafts}</button></div>
+ {!busy&&!msg&&<>
+ {isDraft?<><h3>Saved drafts</h3><p>Students may still be working. Refresh before deleting. Drafts are excluded from downloads.</p></>:<>
+ <p>{rows.flatMap(r=>r.answers).filter(x=>x.text&&!x.english).length} translations pending</p><p>Cloud requests today (UTC) · Speech {usage.speech?.[0]||0} · Translation {usage.translate?.[0]||0}</p>
+ <h3>Download responses</h3><small>Choose a language to filter both the list and the download.</small></>}
  <div className="breakdown">{[['','All languages'],...Object.entries(languages).map(([k,[n]])=>[k,n])].map(([k,n])=><button key={k} aria-pressed={scope===k} onClick={()=>{setScope(k);setFilter('')}}>{n} · {k?rows.filter(r=>r.language===k).length:rows.length}</button>)}</div>
+ {isDraft?<strong>{scopeName} · {selected.length} drafts</strong>:<>
  <strong>{scopeName} · {selected.length} submissions · {selected.reduce((sum,r)=>sum+r.answers.length,0)} question rows including skips</strong>
  <div className="actions"><button className="primary" disabled={!selected.length} onClick={()=>run(()=>download('excel'))}>Download Excel</button><button className="primary" disabled={!selected.length} onClick={()=>run(()=>download('csv'))}><Download size={18}/>Download CSV</button></div>
- <small>Text search only narrows the list below.</small>
- <label>Search by name, enrollment number, course or language<input type="search" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
- {selected.filter(r=>[r.id,languages[r.language][0],...r.profile].join(' ').toLowerCase().includes(filter.toLowerCase())).map(r=><details key={r.id}><summary>{languages[r.language][0]} · {new Date(r.time).toLocaleString()} · {r.id.slice(-6)}</summary><code>{r.id}</code><p>{[...r.profile.map((v:string,i:number)=>v&&fields[i]+': '+v),r.legacyAgeGroup&&'Age group: '+r.legacyAgeGroup].filter(Boolean).join(' · ')}</p>{r.answers.map((x:any,j:number)=><article key={j}><b>{r.questions[j]}</b><p>{x.text||'Skipped'}</p>{r.language!=='en'&&x.text&&<p>English · {x.english||'Pending'}</p>}</article>)}</details>)}</>}</>}
+ <small>Text search only narrows the list below.</small></>}
+ <label>Search by ID, name, enrollment number, course or language<input type="search" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
+ {!selected.length&&<p>No {isDraft?"drafts":"submissions"} in this view.</p>}
+ {selected.filter(r=>[r.id,languages[r.language][0],...r.profile].join(' ').toLowerCase().includes(filter.toLowerCase())).map(r=><details key={r.id}><summary>{r.profile[0]||"ID "+r.id.slice(-6)} · {r.profile[1]} · {languages[r.language][0]} · {new Date(r.time).toLocaleString()}{isDraft?' · '+r.progress+'/12 reviewed':''}</summary><code>{r.id}</code>
+ {r.restricted&&<p>Older draft. The original privacy notice keeps the profile and answers private.</p>}
+ <div><button className="erase" onClick={()=>erase(r)}>Delete {isDraft?'draft':'submission'}</button></div><p>{[...r.profile.map((v:string,i:number)=>v&&fields[i]+': '+v),r.legacyAgeGroup&&'Age group: '+r.legacyAgeGroup].filter(Boolean).join(' · ')}</p>{r.answers.map((x:any,j:number)=><article key={j}><b>{j+1}. {r.questions[j]}</b>{isDraft&&<small> · {x.state}</small>}<p>{x.text||(x.state==='skipped'?'Skipped':'Not answered')}</p>{r.language!=='en'&&x.text&&<p>English · {x.english||'Pending'}</p>}</article>)}</details>)}</>}</>}
  {busy&&<p role="status">Working…</p>}{msg&&<p role="alert">{msg}</p>}</section>}
  </main><footer><span>Student wellbeing pilot</span><a href="/?research"><LockKeyhole size={15}/>Researcher sign-in</a></footer></>
 }
