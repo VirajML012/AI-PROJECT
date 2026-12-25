@@ -93,7 +93,7 @@ class Pilot(unittest.TestCase):
         self.assertEqual(record['profile'],d['profile'])
         self.assertNotIn('demo-class',str(record))
         legacy=sample()
-        legacy.update(profile=['18–20','CS','5'],fields=['Age group','Course','Semester'],questions=storage.cfg['questions'],consentVersion='pilot-1')
+        legacy.update(profile=['18–20','CS','5'],fields=['Age group','Course','Semester'],questions=storage.cfg['legacyQuestions'],consentVersion='pilot-1')
         storage.save('aa',0,False,legacy)
         storage.save('aa',1,True,legacy)
         old=storage.page('')['rows'][0]
@@ -113,7 +113,7 @@ class Pilot(unittest.TestCase):
             d=sample(k)
             d['profile'][6]=str([18,22,20,21,24,25,40,120][i])
             d['profile'][5]='Custom belief'
-            d.update(questions=storage.cfg['questions'],fields=storage.cfg['fields'],consentVersion='pilot-3')
+            d.update(questions=storage.cfg['legacyQuestions'],fields=storage.cfg['fields'],consentVersion='pilot-3')
             for a in d['answers']:a.update(text='ગુજરાતી',state='confirmed')
             storage.save(str(i),0,False,d)
             storage.save(str(i),1,True,d)
@@ -192,4 +192,45 @@ class Pilot(unittest.TestCase):
         self.assertNotIn('Test answer',self.post('csv').text)
         self.assertEqual(len(list(load_workbook(io.BytesIO(self.post('excel').content)).active.values)),1)
         self.post('load',status=404)
+    def test_study(self):
+        import csv
+        cfg=storage.cfg
+        self.post('csv',dict(study=True),status=403)
+        for lang in cfg['languages']:
+            d=sample(lang)
+            d['profile'][5]='Hinduism'
+            d['answers']=d['answers'][:7]
+            d['background']=dict(PRAC=1,FOCC=2,MOCC=1,FIEL=7)
+            key=secrets.token_hex(32)
+            self.post('save',dict(v=0,data=d,draftNotice=True),key)
+            self.assertEqual(len(cfg['follow'][lang]),17)
+            for k,items in cfg['follow'][lang].items():
+                self.assertEqual(len(items),len(cfg['follow']['en'][k]))
+            f=dict(WHEN=4,LONG=3,INTS=2,TEMPER=-1,MOVE=-1,VERBAL=0,reactions=list(range(16)),
+                   CON=0,EXPC=2,PLEA=3,PLAN=2,FAIR=1,CAUS=4,COPING=5,MORL=0,SELF=3,RELA=2)
+            d['answers'][0].update(text='નમૂનો',follow=f)
+            self.post('save',dict(v=1,data=d),key)
+            self.assertEqual(self.post('load',key=key)['data']['answers'][0]['follow'],f)
+            for a in d['answers']:a.update(text='નમૂનો',state='confirmed',follow=f)
+            for bad in ({},{**f,'LONG':5},{**f,'reactions':[16,1]},{**f,'reactions':[1,1]}):
+                d['answers'][0]['follow']=bad
+                self.post('save',dict(v=2,data=d,done=True),key,400)
+            d['answers'][0]['follow']=f
+            d['answers'][1]['follow']={**f,'reactions':[16]}
+            self.post('save',dict(v=2,data=d,done=True),key)
+        self.post('login',dict(password=storage.ADMIN))
+        for lang in ['',*cfg['languages']]:
+            opt=dict(language=lang,study=True)
+            raw=self.post('csv',opt).content.decode('utf-8-sig')
+            rows=list(csv.DictReader(io.StringIO(raw)))
+            self.assertEqual(len(rows),7 if lang else 56)
+            self.assertEqual(len(set(r['MYKEY'] for r in rows)),len(rows))
+            self.assertEqual(len(rows[0]),42)
+            self.assertEqual([r['Field1'] for r in rows[:7]],cfg['emotions'])
+            self.assertEqual([rows[0][k] for k in 'SEX AGE RELI FIEL ERGO TROPHO EXPRES PARAL EXP1 EXP2 EXP10 Field3 Field2 MOVE TEMPER NEUTRO STATE SIT'.split()],
+                ['2','21','4','7','4','3','6','3','1','1','1','3','2','-1','-1','','','નમૂનો'])
+            self.assertEqual(rows[1]['EXPRES'],'0')
+            book=load_workbook(io.BytesIO(self.post('excel',opt).content))
+            self.assertEqual(list(book.active.values)[0],tuple(cfg['header']))
+            self.assertEqual(book.active.max_row,len(rows)+1)
 if __name__=='__main__':unittest.main()

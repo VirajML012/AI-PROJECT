@@ -6,8 +6,8 @@ from dotenv import load_dotenv
 ROOT=Path(__file__).resolve().parent
 load_dotenv(ROOT/'.env',override=False,interpolate=False)
 cfg=json.loads((ROOT/'survey.json').read_text(encoding='utf8'))
-if len(cfg['questions'])!=12 or len(cfg['fields'])!=10:
-    raise RuntimeError('Expected twelve questions and ten profile labels.')
+if len(cfg['questions'])!=7 or len(cfg['fields'])!=10:
+    raise RuntimeError('Expected seven questions and ten profile labels.')
 import httpx
 RPC=os.getenv('SURVEY_RPC_TOKEN','')
 URL=os.getenv('SUPABASE_URL','').rstrip('/')
@@ -112,7 +112,7 @@ def page(after,done=1):
             record['legacyAgeGroup']=group
         if not done:
             record['progress']=sum(a['state']!='draft' for a in record['answers'])
-            if record.get('consentVersion')!='pilot-4':
-                record=dict(language=record['language'],progress=record['progress'],restricted=True,profile=[],answers=[])
+            if record.get('consentVersion') not in ('pilot-4','isear-1'):
+                record=dict(language=record['language'],progress=record['progress'],total=len(record['answers']),restricted=True,profile=[],answers=[])
         result.append(dict(**record,id=row[0],time=row[4],version=row[1]))
     return dict(rows=result,drafts=drafts)

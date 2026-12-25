@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, FileResponse, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel,ConfigDict,Field,ValidationError
 from storage import delete_record,close_db,cfg,ADMIN,ROOT,PROD,mac,usage,remove,allow,init,get,unpack,save,page
-import speech, researcher, locations
+import speech, researcher, locations, isear
 
 @asynccontextmanager
 async def lifespan(app):
@@ -27,6 +27,7 @@ def error(msg,status=400):raise HTTPException(status,msg)
 class Strict(BaseModel):
     model_config=ConfigDict(strict=True,extra='forbid')
 class Answer(Strict):
+    follow:dict[str,int|list[int]]=Field(default_factory=dict,max_length=17)
     text:str=Field(max_length=2500)
     english:str=Field(max_length=4000)
     state:Literal['draft','confirmed','skipped']
@@ -38,7 +39,8 @@ class Data(Strict):
     adult:bool
     consent:bool
     cloud:bool
-    answers:list[Answer]=Field(min_length=12,max_length=12)
+    background:dict[str,int]=Field(default_factory=dict,max_length=4)
+    answers:list[Answer]=Field(min_length=7,max_length=12)
 class Submission(Strict):
     v:int=Field(ge=0,le=100000)
     data:Data
@@ -74,7 +76,7 @@ def asset(asset:str):
     if asset not in ('app.js','style.css','local-asr.js'):error('Missing file',404)
     return FileResponse(ROOT/'static'/asset,media_type='text/css' if asset.endswith('.css') else 'text/javascript')
 
-def export_data(kind,language):
+def export_data(kind,language,study=False):
     import csv
     from openpyxl import Workbook
     from openpyxl.utils import get_column_letter
@@ -83,12 +85,19 @@ def export_data(kind,language):
         error('Invalid language selection.')
     label=cfg['languages'][language][0] if language else 'All'
     header=['ID','UTC','Language',*cfg['fields'],'Age group','Question','Prompt','Original','English','Status','Input','Translation','Cloud consent','Consent version']
+    if study:
+        header=cfg['header']
+        label='ISEAR-'+label
+    else:
+        header+=['Study ID','Record key','Emotion','Background codes','Follow-up codes']
     if kind=='excel':
         w=Workbook(write_only=True)
         sheet=w.create_sheet('Responses')
         sheet.freeze_panes='D2'
         for i,width in enumerate([29,34,14,25,24,28,13,20,30,10,24,24,22,16,13,48,52,52,16,14,18,18,18],1):
             sheet.column_dimensions[get_column_letter(i)].width=width
+        if study:
+            for i,k in enumerate(header,1):sheet.column_dimensions[get_column_letter(i)].width=65 if k=='SIT' else 18 if k in ('ID','CITY','COUN','MYKEY','SUBJ') else 12
         emit=sheet.append
     else:
         output=io.StringIO(newline='')
@@ -112,7 +121,14 @@ def export_data(kind,language):
                 group='18–20' if age<=20 else '21–24' if age<=24 else '25+'
             common=[after,datetime.fromtimestamp(row['time']/1000,timezone.utc).isoformat(),row['language'],*profile,group]
             for i,a in enumerate(row['answers']):
-                emit([safe(x) for x in [*common,i+1,row['questions'][i],a['text'],a['english'],a['state'],a['source'],a['translation'],row['cloud'],row['consentVersion']]])
+                current=row['consentVersion']=='isear-1'
+                if study:
+                    if current and a['state']=='confirmed':
+                        values=isear.coded(row,i,a)
+                        emit([safe(values.get(k,'')) for k in header])
+                    continue
+                extra=[isear.number(after),isear.number(after)*10+i+1,cfg['emotions'][i],json.dumps(row['background']),json.dumps(a['follow'])] if current else ['']*5
+                emit([safe(x) for x in [*common,i+1,row['questions'][i],a['text'],a['english'],a['state'],a['source'],a['translation'],row['cloud'],row['consentVersion'],*extra]])
         if len(rows)<25:break
     if kind=='excel':
         buf=io.BytesIO()
@@ -150,7 +166,7 @@ def dispatch(action,client,code,cookie,after,body,mime):
             if sessions.get(mac(cookie),0)<=now:error('Sign in with your researcher password.',403)
             sessions[mac(cookie)]=now+600
         if not re.fullmatch('[0-9a-f]{0,24}',after):error('Invalid page.')
-        if action in ('excel','csv'):return export_data(action,json.loads(body).get('language',''))
+        if action in ('excel','csv'):return export_data(action,json.loads(body).get('language',''),json.loads(body).get('study') is True)
         if action=='delete_record':
             obj=json.loads(body)
             sid,v,stamp,kind=obj['id'],obj['version'],obj['time'],obj['kind']
@@ -196,6 +212,8 @@ def dispatch(action,client,code,cookie,after,body,mime):
     v=obj.v
     if not data['adult'] or not data['consent'] or data['language'] not in cfg['languages']:error('Please check consent and language.')
     if any(len(x)>80 for x in data['profile']):error('Profile value too long.')
+    study=len(data['answers'])==7
+    if len(data['answers']) not in (7,12):error('Invalid survey length.')
     if v==0:
         if len(data['profile'])!=len(cfg['fields']):error('Refresh the page for the new student form.')
         profile=data['profile']
@@ -211,13 +229,17 @@ def dispatch(action,client,code,cookie,after,body,mime):
         if invite and (not allow('invite'+client,130) or not same(obj.invite.strip(),invite.strip())):error('Check the survey access code.',403)
         if data['cloud'] and not speech.KEY:error('Cloud processing disabled.')
         if not allow('start'+client,110) or not allow('starts',500,86400):error('Pilot start limit reached.',429)
-        data.update(questions=cfg['questions'],fields=cfg['fields'],consentVersion=cfg['consentVersion'] if obj.draftNotice else 'pilot-3')
+        if study and not obj.draftNotice:error('Review the consent notice.')
+        data.update(questions=cfg['questions' if study else 'legacyQuestions'],fields=cfg['fields'],consentVersion='isear-1' if study else 'pilot-4' if obj.draftNotice else 'pilot-3')
     else:
         if not row or row[2] or v!=row[1]:error('Survey changed or closed. Resume the latest saved copy.',409)
         if not allow('save'+sid,1200,86400):error('Daily save limit reached.',429)
         old=unpack(row)
+        if len(old['answers'])!=len(data['answers']) or old.get('background',{})!=data['background']:error('Survey version changed.')
         if any(data[k]!=old[k] for k in ('language','cloud','profile')):error('Profile changed.')
         for k in ('questions','fields','consentVersion'):data[k]=old[k]
+    if study:isear.validate(data,error)
+    elif data['background'] or any(a['follow'] for a in data['answers']):error('Invalid legacy response.')
     for a in data['answers']:
         if a['state']=='skipped':a.update(text='',english='',translation='pending')
         elif data['language']=='en':a.update(english=a['text'],translation='same')
